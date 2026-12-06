@@ -1,2 +1,8 @@
 __pycache__/
 *.pyc
+.claude/settings.local.json
+node_modules/
+package-lock.json
+
+# 本地 Git 凭据（包括复制进仓库的同名文件）
+基本信息.txt

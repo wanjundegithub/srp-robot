@@ -1,0 +1,11 @@
+{
+  "goal": "实现本地中文实时语音转写与语音对话",
+  "change": null,
+  "state": "open",
+  "acceptance": [],
+  "files": [],
+  "design": [],
+  "history": [],
+  "issues": [],
+  "next": "明确可验证的验收条件"
+}

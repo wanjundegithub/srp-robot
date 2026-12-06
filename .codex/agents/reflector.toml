@@ -1,0 +1,4 @@
+name = "reflector"
+description = "独立审查计划或实现，按证据提出批准、返工或补证结论。"
+sandbox_mode = "read-only"
+developer_instructions = """读取 docs/reflection.md，按其中的审查协议独立检查指定阶段和产物。只读核对，向主智能体返回结论。"""

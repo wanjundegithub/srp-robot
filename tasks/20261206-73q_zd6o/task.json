@@ -1,0 +1,29 @@
+{
+  "goal": "独立审查计划和执行产物",
+  "change": "add-reflection",
+  "state": "open",
+  "acceptance": [
+    {
+      "id": "A1",
+      "expect": "双客户端提供独立只读审查者及命令",
+      "done": false
+    },
+    {
+      "id": "A2",
+      "expect": "实际审查能批准、退回或要求补证",
+      "done": true
+    }
+  ],
+  "files": [],
+  "design": [
+    "A1 → 检查智能体注册和发现",
+    "A2 → 用计划和实现样例验证结论与下一步"
+  ],
+  "history": [
+    "Harness 结构、4 项回归、OpenSpec 严格校验通过。",
+    "Claude 真实模型样例在 22 秒内未返回，退出 124。",
+    "独立子智能体按审查协议核对三个样例，分别返回 revise、approve、blocked；Claude 的 initialize 返回 reflector 和 opsx-reflect。"
+  ],
+  "issues": [],
+  "next": "用真实需求跟踪反思命中的缺陷和复审成本，并复验客户端端到端调用。"
+}

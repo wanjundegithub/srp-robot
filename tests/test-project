@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+"""Run the registered regression for one change and acceptance ID."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+TESTS = {
+    ("link-examples-to-tests", "A1"): "test_harness.HarnessTest.test_evidence_and_continuity",
+    ("link-examples-to-tests", "A2"): "test_harness.HarnessTest.test_unmapped_criterion",
+}
+
+
+def main(task, criterion):
+    record = json.loads((Path(task) / "task.json").read_text(encoding="utf-8"))
+    test = TESTS.get((record.get("change"), criterion))
+    if not test:
+        print(f"未登记验收测试 {task} {criterion}", file=sys.stderr)
+        return 1
+    print(f"{criterion} → {test}", flush=True)
+    return subprocess.run([sys.executable, "-m", "unittest", "-v", test],
+                          cwd=Path(__file__).resolve().parent).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:]))

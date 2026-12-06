@@ -1,0 +1,31 @@
+{
+  "goal": "把业务规则实例、架构取舍与真实验收测试关联起来",
+  "change": "link-examples-to-tests",
+  "state": "ready",
+  "acceptance": [
+    {
+      "id": "A1",
+      "expect": "测试失败或完成标记未确认时，verify 报告未交付并记录未满足编号",
+      "done": true
+    },
+    {
+      "id": "A2",
+      "expect": "未知变更复用 A1 或已知变更请求未知编号时，适配器失败",
+      "done": true
+    }
+  ],
+  "files": [
+    "tests/test-project",
+    "tests/test_harness.py",
+    "openspec/changes/link-examples-to-tests/design.md"
+  ],
+  "design": [
+    "A1 → 门禁实例 → HarnessTest.test_evidence_and_continuity",
+    "A2 → 未登记映射反例 → HarnessTest.test_unmapped_criterion"
+  ],
+  "history": [
+    "运行 python3 -m unittest discover -s tests -v，5 项通过，退出 0。"
+  ],
+  "issues": [],
+  "next": "使用 verify 按编号复验。"
+}

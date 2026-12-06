@@ -1,0 +1,45 @@
+{
+  "time": "2026-12-06T03:17:20.914408+00:00",
+  "result": "可交付",
+  "checks": [
+    {
+      "id": "A1",
+      "expect": "测试失败或完成标记未确认时，verify 报告未交付并记录未满足编号",
+      "argv": [
+        "tests/test-project",
+        "tasks/20261206-ps9qi6jo",
+        "A1"
+      ],
+      "exit": 0,
+      "result": "通过"
+    },
+    {
+      "id": "A2",
+      "expect": "未知变更复用 A1 或已知变更请求未知编号时，适配器失败",
+      "argv": [
+        "tests/test-project",
+        "tasks/20261206-ps9qi6jo",
+        "A2"
+      ],
+      "exit": 0,
+      "result": "通过"
+    }
+  ],
+  "pending": [],
+  "openspec": {
+    "change": "link-examples-to-tests",
+    "argv": [
+      "openspec",
+      "validate",
+      "link-examples-to-tests",
+      "--type",
+      "change",
+      "--strict"
+    ],
+    "exit": 0
+  },
+  "passed": 2,
+  "total": 2,
+  "state": "ready",
+  "issues": []
+}

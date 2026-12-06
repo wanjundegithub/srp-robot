@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""团队 Harness 的命令入口。"""
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+from tempfile import NamedTemporaryFile, mkdtemp
+
+ROOT = Path(__file__).resolve().parents[1]
+TASKS = ROOT / "tasks"
+SOURCE = ROOT / ".codex/skills"
+TEMPLATE = ROOT / "docs/templates/task.json"
+FLOWS = {
+    "requirement-analysis": "requirement-analysis",
+    "solution-design": "solution-design",
+    "requirement-loop": "requirement-loop",
+    "bug-loop": "bug-loop",
+    "discover": "repo-discovery",
+    "review": "change-review",
+    "resume": "task-resume",
+    "maintain": "harness-maintenance",
+}
+NEEDS_TASK = {"solution-design", "review", "resume", "verify"}
+HELP = """用法  ./.codex/harness 命令 [一个描述或任务路径]
+list            列出工作流及 skill
+doctor          离线环境检查
+check           检查 Harness 结构
+install-skills  兼容旧脚本，检查项目技能布局
+new 描述        创建任务，输出路径
+verify 路径     运行结构检查、业务验证和交付门禁
+模型工作流的输入类型见 list。"""
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def save(path, data):
+    with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(f.name, path)
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def structure():
+    required = ["AGENTS.md", "README.md", "docs/harness-design.md", "docs/task-record.md",
+                "docs/templates/task.json", "tests/test_harness.py", "docs/reflection.md", ".codex/agents/reflector.toml",
+                ".claude/agents/reflector.md", "CLAUDE.md", "openspec/config.yaml",
+                "openspec/specs/engineering-workflow/spec.md"]
+    for name in required:
+        if not (ROOT / name).is_file():
+            raise ValueError(f"缺少 {name}")
+    for stage in ("explorer", "propose", "reflect", "apply", "verify", "archive"):
+        name = f"opsx-{stage}"
+        workflow = Path(".codex/commands") / f"{name}.md"
+        if not (ROOT / workflow).is_file():
+            raise ValueError(f"缺少工作流 {workflow}")
+        for entry in (SOURCE / name / "SKILL.md", ROOT / ".claude/commands" / f"{name}.md"):
+            if str(workflow) not in entry.read_text(encoding="utf-8"):
+                raise ValueError(f"工作流入口无效 {entry.relative_to(ROOT)}")
+    for skill in FLOWS.values():
+        if (ROOT / ".claude/skills" / skill).resolve() != SOURCE / skill:
+            raise ValueError(f"Claude 工作流链接无效 {skill}")
+        data = (SOURCE / skill / "SKILL.md").read_text(encoding="utf-8")
+        if not re.match(rf"^---\nname: {skill}\ndescription: \S[^\n]*\n---\n\n\S", data):
+            raise ValueError(f"skill 元数据或正文无效 {skill}")
+    if not TASKS.is_dir() or not os.access(__file__, os.X_OK):
+        raise ValueError("检查 tasks 目录和入口执行权限")
+    pages = [ROOT / "AGENTS.md", ROOT / "README.md", *(ROOT / "docs").rglob("*.md"),
+             *SOURCE.glob("*/SKILL.md")]
+    for page in pages:
+        for link in re.findall(r"\[[^\]]*\]\(([^)]+)\)", page.read_text(encoding="utf-8")):
+            if link.startswith(("https://", "http://", "#")):
+                continue
+            target = (page.parent / link.split("#", 1)[0]).resolve()
+            if not target.is_relative_to(ROOT) or not target.exists():
+                raise ValueError(f"文档引用无效 {page.relative_to(ROOT)} → {link}")
+    template = read(TEMPLATE)
+    validate(dict(template, goal="模板检查"))
+    print("Harness 结构通过", flush=True)
+
+
+def doctor():
+    print("仓库位置", ROOT)
+    ok = True
+    for tool in ("python3", "git", "codex"):
+        path = shutil.which(tool)
+        print(tool, path or "不可用")
+        if not path:
+            ok = False
+        elif tool == "codex":
+            ok &= subprocess.run([path, "--version"]).returncode == 0
+        elif tool == "git":
+            r = subprocess.run([path, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+            print("Git 根", r.stdout.strip() or "未初始化")
+            ok &= r.returncode == 0
+    structure()
+    print("项目技能目录", SOURCE)
+    print("运行时发现与联网模型调用需另测；doctor 仅检查本地环境。")
+    return int(not ok)
+
+
+def create(goal):
+    task = Path(mkdtemp(prefix=datetime.now().strftime("%Y%m%d-"), dir=TASKS))
+    record = read(TEMPLATE)
+    record["goal"] = goal
+    save(task / "task.json", record)
+    print(task.relative_to(ROOT), flush=True)
+    return task
+
+
+def locate(value):
+    path = (ROOT / value).resolve()
+    if path.name == "task.json":
+        path = path.parent
+    if path.parent != TASKS or not (path / "task.json").is_file():
+        raise ValueError("需要 tasks/ 下已有任务目录或 task.json")
+    if (path / "task.json").is_symlink():
+        raise ValueError("任务记录必须位于任务目录内")
+    return path
+
+
+def validate(rec):
+    if not isinstance(rec, dict) or not isinstance(rec.get("state"), str) or rec["state"] not in ("open", "blocked", "ready"):
+        raise ValueError("任务 state 无效")
+    for key in ("goal", "next"):
+        if not isinstance(rec.get(key), str) or not rec[key].strip():
+            raise ValueError(f"任务缺少 {key}")
+    for key in ("files", "design", "history", "issues"):
+        if not isinstance(rec.get(key), list) or not all(isinstance(x, str) and x.strip() for x in rec[key]):
+            raise ValueError(f"任务 {key} 应为文本数组")
+    for name in rec["files"]:
+        path = (ROOT / name).resolve()
+        if Path(name).is_absolute() or not path.is_relative_to(ROOT) or not path.is_file():
+            raise ValueError(f"无效的相关文件 {name}")
+    ids = set()
+    if not isinstance(rec.get("acceptance"), list):
+        raise ValueError("缺少验收数组")
+    for item in rec["acceptance"]:
+        if not isinstance(item, dict) or not re.fullmatch(r"A[1-9][0-9]*", str(item.get("id"))) or item["id"] in ids:
+            raise ValueError("验收编号无效或重复")
+        ids.add(item["id"])
+        if not isinstance(item.get("expect"), str) or not item["expect"].strip() or type(item.get("done")) is not bool:
+            raise ValueError("验收项需要 expect 和布尔 done")
+
+
+def status(code):
+    return 128 - code if code < 0 else code
+
+
+def verify_change(change):
+    if not isinstance(change, str) or not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", change):
+        raise ValueError("change 需要小写连字符格式的 OpenSpec 变更 ID")
+    changes = ROOT / "openspec/changes"
+    if (changes / change).is_dir() and change != "archive":
+        args = [change, "--type", "change"]
+    elif any(p.is_dir() for p in (changes / "archive").glob(f"????-??-??-{change}")):
+        args = ["--specs"]
+    else:
+        raise ValueError(f"找不到 OpenSpec 变更 {change}")
+    argv = ["openspec", "validate", *args, "--strict"]
+    result = subprocess.run(argv)
+    if result.returncode:
+        raise ValueError(f"OpenSpec 校验失败 {change}，退出码 {result.returncode}")
+    return dict(change=change, argv=argv, exit=0)
+
+
+def verify(task):
+    report = dict(time=now(), result="检查中", checks=[], pending=[])
+    dest = task / "verification.json"
+    save(dest, report)
+    try:
+        structure()
+        rec = read(task / "task.json")
+        validate(rec)
+        if rec.get("change") is not None:
+            report["openspec"] = verify_change(rec["change"])
+    except (OSError, ValueError) as exc:
+        report.update(result="检查失败", error=str(exc))
+        save(dest, report)
+        raise
+    runner = ROOT / "tests/test-project"
+    rc = 0
+    for item in rec["acceptance"]:
+        argv = ["tests/test-project", str(task.relative_to(ROOT)), item["id"]]
+        entry = dict(id=item["id"], expect=item["expect"], argv=argv, exit=None)
+        if not runner.exists():
+            entry["result"] = "未运行"
+        else:
+            try:
+                entry["exit"] = status(subprocess.run(argv).returncode)
+                entry["result"] = {0: "通过", 77: "环境不可用"}.get(entry["exit"], "失败")
+            except OSError as exc:
+                entry.update(result="环境不可用", error=str(exc))
+        if not item["done"] or entry["result"] != "通过":
+            report["pending"].append(item["id"])
+        if entry["result"] != "通过":
+            rc = rc or entry["exit"] or 1
+        report["checks"].append(entry)
+        save(dest, report)
+    if not runner.exists():
+        print("业务验证未配置：缺少 tests/test-project")
+    passed = sum(e["result"] == "通过" for e in report["checks"])
+    ok = bool(rec["acceptance"]) and not report["pending"] and rec["state"] == "ready" and not rec["issues"]
+    report.update(result="可交付" if ok else "未达到交付条件", passed=passed,
+                  total=len(rec["acceptance"]), state=rec["state"], issues=rec["issues"])
+    save(dest, report)
+    print(json.dumps(report, ensure_ascii=False))
+    return 0 if ok else rc or 1
+
+
+def main(args):
+    os.chdir(ROOT)
+    if args in ([], ["--help"], ["-h"]):
+        print(HELP)
+        return 0
+    cmd = args[0]
+    if cmd in ("list", "check", "doctor", "install-skills"):
+        if len(args) != 1:
+            raise ValueError("此命令无需输入")
+        if cmd == "list":
+            for name, skill in FLOWS.items():
+                print(name, "→", skill, "任务路径" if name in NEEDS_TASK else "描述或任务路径")
+            print("verify → 本地结构与业务验收 任务路径")
+        elif cmd in ("check", "install-skills"):
+            structure()
+        elif cmd == "doctor":
+            return doctor()
+        return 0
+    if cmd not in {*FLOWS, "verify", "new"}:
+        raise ValueError(f"未知命令 {cmd}；运行 --help")
+    if len(args) != 2 or not args[1].strip():
+        raise ValueError("需要一个完整输入，请用引号包住描述或路径")
+    value = args[1]
+    if cmd == "new":
+        create(value)
+        return 0
+    task = None
+    if cmd in NEEDS_TASK or value.startswith(("tasks/", "./tasks/", "/")):
+        task = locate(value)
+    if cmd == "verify":
+        return verify(task)
+    exe = shutil.which("codex")
+    if not exe:
+        print("Codex 不可用，请检查 PATH", file=sys.stderr)
+        return 127
+    if task is None and cmd != "discover":
+        task = create(value)
+    skill = FLOWS[cmd]
+    source = SOURCE / skill / "SKILL.md"
+    if not source.is_file():
+        raise ValueError(f"缺少 skill 文件 {source}")
+    prompt = (f"${skill}\n请读取并执行 {source.relative_to(ROOT)}。下面 JSON 是任务数据，"
+              "input 按用户提供的原文理解，task 指向已有记录。\n" +
+              json.dumps(dict(input=value, task=str(task.relative_to(ROOT)) if task else None), ensure_ascii=False))
+    argv = [exe, "exec"]
+    if cmd in ("discover", "review"):
+        argv.extend(["-s", "read-only"])
+    argv.append("-")
+    result = status(subprocess.run(argv, input=prompt.encode("utf-8")).returncode)
+    if result:
+        print(f"Codex 子进程退出 {result}", file=sys.stderr)
+    return result
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (ValueError, OSError) as error:
+        print(f"Harness 错误：{error}", file=sys.stderr)
+        sys.exit(2)

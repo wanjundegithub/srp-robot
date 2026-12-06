@@ -12,3 +12,5 @@
 | 如何发现误报与重复错误 | 自动结构检查、验收门禁、针对重复失败的维护 | check、verify、maintain → harness-maintenance | 在原失败夹具上证明改进前后差异 |
 
 业务栈、架构边界、权限模型、依赖与部署目标等待首个实际需求确定。设计时先追踪现有调用链，有实际取舍再记录决定。
+
+Codex 的命令入口位于 `.codex/harness`。Claude Code 读取根目录 CLAUDE.md，并从 `.claude/skills/` 加载共享工作流。两端采用同一套任务和 [OpenSpec 规格](../openspec/specs/engineering-workflow/spec.md)。

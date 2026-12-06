@@ -1,0 +1,28 @@
+{
+  "name": "srp-harness-project",
+  "version": "1.0.0",
+  "description": "在 Ubuntu / WSL2 仓库根运行。需要 Python 3.9+、Git。模型工作流使用已配置的 Codex CLI 或 Claude Code。第一条命令可运行 `./.codex/harness --help`。运行 `./.codex/harness doctor` 查看本地状态。若首次落地时 .git 与 .agents 被只读挂载，请在挂载解除后的项目目录运行以下命令；已有 Git 仓库或位于父仓库时跳过 git init。",
+  "main": "index.js",
+  "directories": {
+    "test": "tests",
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wanjundegithub/srp-robot.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/wanjundegithub/srp-robot/issues"
+  },
+  "homepage": "https://github.com/wanjundegithub/srp-robot#readme",
+  "dependencies": {
+    "superpowers-dsh": "^0.5.0"
+  }
+}
